@@ -50,3 +50,12 @@
 | orders_last_90d | 4080.00 | 10.91 | 5.78 | 1.00 | 5.00 | 13.00 | 15.00 | 22.00 |
 | avg_order_value_inr | 4080.00 | 370.72 | 184.17 | 156.00 | 262.00 | 298.50 | 355.00 | 963.00 |
 | refund_requested | 4080.00 | 0.11 | 0.31 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 |
+
+## Cleaning Choices (`clean_orders`)
+
+1. **Duplicate removal:** Removed `80` exact duplicate rows (`keep="first"`), leaving `4,000` unique orders (`4,000` unique `order_id`s).
+2. **Date parsing:** Parsed `order_date` with explicit format `"%d-%m-%Y"` (`datetime64`).
+3. **Missing `restaurant_rating` (`165` missing after deduplication):** Filled with the **median (`4.1`)**. Because ratings are bounded (`2.5`–`5.0`), slightly left-skewed (`-0.14`), and measured in `0.1` steps, the median avoids being pulled down by low-rating outliers and gives a valid star rating.
+4. **Missing `customer_age` (`189` missing after deduplication):** Filled with the **median (`41.0`)**. Median age is robust to boundary/skew effects and avoids introducing non-integer fractional ages.
+5. **High-value order outliers (`is_high_value_order`):** Using the `1.5 × IQR` rule on the deduplicated `order_value_inr` column (`Q1 = 245.0`, `Q3 = 429.0`, `IQR = 184.0`, lower fence `-31.0`, upper fence `705.0`), `410` orders (`10.25%`) are flagged `True` and **not deleted**. Deleting them would be wrong because most of these `410` rows are legitimate large or multi-item orders from higher-spending customers, and even the `8` extreme orders (`4,500`–`9,000` INR) represent high-value orders that care operations still need to monitor rather than discard.
+6. **Cleaned dataset check:** `data/processed/orders_clean.csv` has `4,000` rows, `22` columns, `0` missing values, and `4,000` unique `order_id` values.
