@@ -23,3 +23,30 @@ Built a customer-level table of `1,048` unique customers (`orders_last_90d`, `av
 | High-Value Regulars | 270 | 5.12 | 740.00 | 510.99 | 12.78% |
 
 Outputs saved to `data/processed/orders_model.csv`, `data/processed/customer_segments.csv`, and `models/segmenter.pkl`.
+
+## Train/Test Split (`src/train.py`)
+
+Split `orders_model.csv` (`4,000` rows, `36` model features after one-hot encoding `segment`) into `80%` train and `20%` test (`random_state=42`, stratified on `refund_requested`):
+
+| Split | Total Rows | Class 0 (No Refund) | Class 1 (Refund) | Refund Rate (%) |
+| --- | ---: | ---: | ---: | ---: |
+| Train (80%) | 3200 | 2858 | 342 | 10.688% |
+| Test (20%) | 800 | 715 | 85 | 10.625% |
+
+## Baselines
+
+- **Always "no refund" test accuracy:** `0.8938` (`89.38%`, or `715 / 800`). Because only `10.625%` of test orders are refunds, a model that always predicts "no refund" scores nearly `90%` accuracy just by predicting the majority class. That makes accuracy a poor metric here because the model catches zero actual refund requests (`0%` recall), completely failing the task's goal.
+
+### Logistic Regression (Standardised on Train Only, Test Set)
+
+| Actual \ Predicted | Predicted 0 (No Refund) | Predicted 1 (Refund) |
+| --- | ---: | ---: |
+| **Actual 0 (No Refund)** | 713 (TN) | 2 (FP) |
+| **Actual 1 (Refund)** | 67 (FN) | 18 (TP) |
+
+| Metric | Value |
+| --- | ---: |
+| Precision | 0.9000 |
+| Recall | 0.2118 |
+| F1 | 0.3429 |
+| ROC AUC | 0.7901 |
