@@ -93,3 +93,55 @@ Split `tickets.csv` (`900` rows) into `80%` train (`720` tickets, `120` per clas
 | `payment_failure` | 0 | 0 | 0 | 30 | 0 | 0 | 30 |
 | `refund_status` | 1 | 0 | 0 | 1 | 27 | 1 | 30 |
 | `wrong_or_missing_item` | 0 | 0 | 1 | 0 | 0 | 29 | 30 |
+
+## 5. Classifier 2: `all-MiniLM-L6-v2` Embeddings + PyTorch Neural Network
+
+Encoded the lightly cleaned (`clean_text`, not stemmed) tickets using `all-MiniLM-L6-v2` (asserted `384` columns on both train `720 × 384` and test `180 × 384` matrices) with the same 80/20 stratified split (`random_state=42`).
+
+- **Architecture:** `nn.Linear(384, 64) -> nn.ReLU() -> nn.Dropout(0.3) -> nn.Linear(64, 6)`
+- **Loss & Optimizer:** `nn.CrossEntropyLoss()` on raw logits and integer class indices; `torch.optim.Adam` with learning rate **`0.001`**
+- **Epochs & Loop:** `100` epochs running `zero_grad() -> forward -> loss -> backward() -> step()` in that order
+- **Regularization (`Dropout(0.3)`):** Randomly drops `30%` of hidden activations during training so the network does not rely on memorizing specific training tickets (`720` rows)
+- **Weights saved to:** `models/ticket_mlp_v1.pt`
+
+### Training Loss Every 10 Epochs
+
+| Epoch | Training Loss |
+| ---: | ---: |
+| 10 | 1.7293 |
+| 20 | 1.6206 |
+| 30 | 1.4782 |
+| 40 | 1.3061 |
+| 50 | 1.1211 |
+| 60 | 0.9432 |
+| 70 | 0.7737 |
+| 80 | 0.6336 |
+| 90 | 0.5226 |
+| 100 | 0.4280 |
+
+### Test-Set Evaluation (`mlp.eval()` + `torch.no_grad()`)
+
+- **Train Macro-F1:** `0.9458` | **Test Macro-F1:** **`0.9389`** (Accuracy: `0.9389`)
+
+Training loss decreases steadily from `1.7293` at epoch 10 to `0.4280` at epoch 100 without collapsing near zero, showing the network is learning smooth decision boundaries rather than memorizing noise. In evaluation mode, train macro-F1 (`0.9458`) and test macro-F1 (`0.9389`) differ by only `0.0069`, confirming that `Dropout(0.3)` kept overfitting minimal.
+
+| Category | Precision | Recall | F1 | Support |
+| --- | ---: | ---: | ---: | ---: |
+| `app_or_account` | 0.8788 | 0.9667 | 0.9206 | 30 |
+| `food_quality` | 1.0000 | 0.8667 | 0.9286 | 30 |
+| `late_delivery` | 0.9655 | 0.9333 | 0.9492 | 30 |
+| `payment_failure` | 0.9677 | 1.0000 | 0.9836 | 30 |
+| `refund_status` | 0.9032 | 0.9333 | 0.9180 | 30 |
+| `wrong_or_missing_item` | 0.9333 | 0.9333 | 0.9333 | 30 |
+| **Macro Avg** | **0.9414** | **0.9389** | **0.9389** | **180** |
+
+### 6 × 6 Confusion Matrix (Classifier 2, Rows = True, Columns = Predicted)
+
+| True \ Predicted | `app_or_account` | `food_quality` | `late_delivery` | `payment_failure` | `refund_status` | `wrong_or_missing_item` | Row Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `app_or_account` | 29 | 0 | 0 | 1 | 0 | 0 | 30 |
+| `food_quality` | 2 | 26 | 0 | 0 | 1 | 1 | 30 |
+| `late_delivery` | 1 | 0 | 28 | 0 | 1 | 0 | 30 |
+| `payment_failure` | 0 | 0 | 0 | 30 | 0 | 0 | 30 |
+| `refund_status` | 1 | 0 | 0 | 0 | 28 | 1 | 30 |
+| `wrong_or_missing_item` | 0 | 0 | 1 | 0 | 1 | 28 | 30 |
