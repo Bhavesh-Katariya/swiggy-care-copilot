@@ -9,7 +9,13 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.model_selection import (
+    GridSearchCV,
+    RandomizedSearchCV,
+    StratifiedKFold,
+    cross_val_score,
+    train_test_split,
+)
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
@@ -82,3 +88,51 @@ for name, model in baseline_models.items():
         f"CV AUC: {cv_scores.mean():.4f} +/- {cv_scores.std():.4f}, "
         f"Train AUC: {train_auc:.4f}, Gap: {gap:.4f}"
     )
+
+rf_grid = GridSearchCV(
+    RandomForestClassifier(random_state=42, oob_score=True),
+    param_grid={
+        "max_depth": [4, 6, 8],
+        "min_samples_leaf": [2, 5, 10],
+        "n_estimators": [100, 200, 300],
+    },
+    cv=cv,
+    scoring="roc_auc",
+    n_jobs=-1,
+)
+rf_grid.fit(X_train, y_train)
+
+xgb_search = RandomizedSearchCV(
+    XGBClassifier(random_state=42, eval_metric="logloss"),
+    param_distributions={
+        "max_depth": [2, 3, 4, 5],
+        "learning_rate": [0.02, 0.05, 0.1, 0.2],
+        "n_estimators": [100, 200, 300],
+        "subsample": [0.7, 0.8, 1.0],
+        "colsample_bytree": [0.7, 0.8, 1.0],
+    },
+    n_iter=15,
+    cv=cv,
+    scoring="roc_auc",
+    random_state=42,
+    n_jobs=-1,
+)
+xgb_search.fit(X_train, y_train)
+
+print("\nTuning Results (5-Fold CV ROC AUC):")
+for name, search in [("Tuned Random Forest", rf_grid), ("Tuned XGBoost", xgb_search)]:
+    best = search.best_estimator_
+    pred = best.predict(X_test)
+    prob = best.predict_proba(X_test)[:, 1]
+    print(
+        f"{name} -> combos: {len(search.cv_results_['params'])}, "
+        f"best_params: {search.best_params_}, "
+        f"CV AUC: {search.best_score_:.4f}, "
+        f"Test Prec: {precision_score(y_test, pred):.4f}, "
+        f"Rec: {recall_score(y_test, pred):.4f}, "
+        f"F1: {f1_score(y_test, pred):.4f}, "
+        f"Test AUC: {roc_auc_score(y_test, prob):.4f}"
+    )
+
+champion = xgb_search.best_estimator_
+print("Champion (by 5-fold CV ROC AUC): Tuned XGBoost")

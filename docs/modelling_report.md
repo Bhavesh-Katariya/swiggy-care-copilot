@@ -63,3 +63,19 @@ Split `orders_model.csv` (`4,000` rows, `36` model features after one-hot encodi
 - **Logistic Regression:** Small gap of `0.0230` (`0.7867` train vs `0.7636` CV ROC AUC) — **does not overfit** noticeably.
 - **Random Forest:** Large gap of `0.2753` (`1.0000` train vs `0.7247` CV ROC AUC) — **overfits strongly** because default trees grow to full depth.
 - **XGBoost:** Large gap of `0.2831` (`1.0000` train vs `0.7169` CV ROC AUC) — **overfits strongly** with default depth and learning rate.
+
+## Hyperparameter Tuning (5-Fold Stratified CV)
+
+**Chosen scoring metric (`roc_auc`):** Because only `10.675%` of orders request a refund, accuracy is misleading and F1 at a fixed `0.5` cutoff depends on an uncalibrated threshold; `roc_auc` evaluates how well predicted probabilities separate refund from non-refund orders across all thresholds before threshold tuning.
+
+- **Random Forest (`GridSearchCV`):** Evaluated **`27`** combinations (`max_depth`: `[4, 6, 8]`, `min_samples_leaf`: `[2, 5, 10]`, `n_estimators`: `[100, 200, 300]`).
+  - `best_params_`: `{'max_depth': 6, 'min_samples_leaf': 2, 'n_estimators': 200}`
+- **XGBoost (`RandomizedSearchCV`):** Evaluated **`15`** combinations (`n_iter=15`, `random_state=42`).
+  - `best_params_`: `{'subsample': 0.8, 'n_estimators': 200, 'max_depth': 2, 'learning_rate': 0.02, 'colsample_bytree': 0.8}`
+
+| Tuned Model | Combinations Evaluated | 5-Fold CV ROC AUC | Test Precision | Test Recall | Test F1 | Test ROC AUC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Tuned Random Forest | 27 | 0.7648 | 1.0000 | 0.1765 | 0.3000 | 0.7738 |
+| Tuned XGBoost | 15 | 0.7738 | 0.9474 | 0.2118 | 0.3462 | 0.7923 |
+
+**Champion selection:** **Tuned XGBoost** is selected as the champion model strictly based on its higher 5-fold cross-validated `roc_auc` (`0.7738` vs `0.7648` for Tuned Random Forest, and `0.7636` for untuned Logistic Regression), not by looking at test metrics.
