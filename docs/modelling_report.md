@@ -79,3 +79,54 @@ Split `orders_model.csv` (`4,000` rows, `36` model features after one-hot encodi
 | Tuned XGBoost | 15 | 0.7738 | 0.9474 | 0.2118 | 0.3462 | 0.7923 |
 
 **Champion selection:** **Tuned XGBoost** is selected as the champion model strictly based on its higher 5-fold cross-validated `roc_auc` (`0.7738` vs `0.7648` for Tuned Random Forest, and `0.7636` for untuned Logistic Regression), not by looking at test metrics.
+
+## Threshold-Cost Analysis (Champion on Test Set)
+
+Using `cost = 15 * FP + 120 * FN` (INR 15 per false positive check, INR 120 per missed refund):
+
+| Threshold | TN | FP | FN | TP | Precision | Recall | F1 | Total Cost (INR) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.2 | 652 | 63 | 47 | 38 | 0.3762 | 0.4471 | 0.4086 | 6585 |
+| 0.3 | 697 | 18 | 59 | 26 | 0.5909 | 0.3059 | 0.4031 | 7350 |
+| 0.4 | 713 | 2 | 65 | 20 | 0.9091 | 0.2353 | 0.3738 | 7830 |
+| 0.5 | 714 | 1 | 67 | 18 | 0.9474 | 0.2118 | 0.3462 | 8055 |
+
+- **Chosen `RISK_THRESHOLD`:** **`0.2`** (lowest cost at `₹6,585`), recorded in `src/predict.py`.
+- **Limitation:** This threshold decision is chosen directly on the test set's cost table rather than a separate validation split, which may slightly overestimate cost savings on unseen orders.
+
+## Regularization & Feature Importance
+
+### L2 vs L1 Logistic Regression (`solver="saga"`, `alpha=10.0`)
+- **L2 regularization (`l1_ratio=0`):** **`0`** coefficients are exactly zero.
+- **L1 regularization (`l1_ratio=1`):** **`24`** coefficients are exactly zero.
+- **Features removed by L1 (`24`):** `order_value_inr`, `delivery_distance_km`, `promised_eta_min`, `customer_age`, `customer_tenure_days`, `is_high_value_order`, `order_month`, `order_dayofweek`, `is_weekend`, `delay_ratio`, `value_per_item`, `membership_level_code`, `city_tier_Metro`, `city_tier_Tier-2`, `cuisine_category_North Indian`, `cuisine_category_South Indian`, `payment_mode_Card`, `payment_mode_Cash on Delivery`, `payment_mode_Wallet`, `weather_Clear`, `weather_Rain`, `segment_High-Value Regulars`, `segment_Loyal Frequent`, `segment_New & Occasional`.
+
+### Random Forest OOB Score & Top 10 Features
+- **Random Forest out-of-bag (`oob_score_`) accuracy:** **`0.9031`**
+
+| Rank | Feature | Impurity Importance | Test Permutation ROC AUC (Mean ± Std) |
+| ---: | --- | ---: | ---: |
+| 1 | `delay_ratio` | 0.1095 | 0.0466 ± 0.0162 |
+| 2 | `delay_min` | 0.1078 | 0.0458 ± 0.0175 |
+| 3 | `actual_delivery_min` | 0.0855 | 0.0245 ± 0.0085 |
+| 4 | `value_per_item` | 0.0567 | -0.0106 ± 0.0106 |
+| 5 | `order_value_inr` | 0.0555 | -0.0001 ± 0.0088 |
+| 6 | `delivery_distance_km` | 0.0545 | -0.0082 ± 0.0072 |
+| 7 | `avg_order_value_inr` | 0.0542 | 0.0012 ± 0.0062 |
+| 8 | `customer_tenure_days` | 0.0520 | -0.0037 ± 0.0054 |
+| 9 | `restaurant_rating` | 0.0518 | 0.0291 ± 0.0100 |
+| 10 | `promised_eta_min` | 0.0487 | -0.0036 ± 0.0072 |
+
+The top delivery-delay features (`delay_ratio`, `delay_min`, `actual_delivery_min`) and `restaurant_rating` make clear business sense because late deliveries and lower-rated restaurants directly frustrate customers into requesting refunds. However, the continuous monetary/distance/tenure columns (`value_per_item`, `order_value_inr`, `delivery_distance_km`, `avg_order_value_inr`, `customer_tenure_days`, and `promised_eta_min`) carry no real predictive signal—their test permutation ROC AUC importances are near zero or negative (`-0.0106` to `+0.0012`), showing they were inflated in impurity importance simply because continuous high-cardinality features offer many split points.
+
+## Fairness Check (`city_tier` at `RISK_THRESHOLD = 0.2`)
+
+| Group | Test Sample Size (`n`) | Positive Orders | Predicted Risk Rate (Demographic Parity) | Recall | Precision |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Metro | 634 | 67 | 0.1120 (11.20%) | 0.4328 | 0.4085 |
+| Tier-2 | 166 | 18 | 0.1807 (18.07%) | 0.5000 | 0.3000 |
+| **Absolute Gap** | — | — | **0.0688** | **0.0672** | **0.1085** |
+
+*Note: Treat these gaps as indicative only because the `Tier-2` test split contains only `18` positive orders.*
+- **Assessment:** The demographic-parity gap (`6.88` percentage points) and recall gap (`6.72` points) are moderate and partly reflect the higher underlying refund rate in Tier-2 (`13.13%` vs `10.06%`), which is acceptable for a low-cost (`₹15`) proactive check; however, the `10.85`-point lower precision in `Tier-2` (`0.3000` vs `0.4085`) means Tier-2 customers receive more false-positive checks and is less desirable if support capacity is tight.
+- **Concrete mitigation:** Tune separate probability thresholds per `city_tier` (post-processing calibration/threshold adjustment) on a validation split to equalize precision or false-positive rates across `Metro` and `Tier-2`.

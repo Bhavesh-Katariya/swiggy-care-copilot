@@ -1,5 +1,6 @@
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -136,3 +137,54 @@ for name, search in [("Tuned Random Forest", rf_grid), ("Tuned XGBoost", xgb_sea
 
 champion = xgb_search.best_estimator_
 print("Champion (by 5-fold CV ROC AUC): Tuned XGBoost")
+
+champ_prob = champion.predict_proba(X_test)[:, 1]
+print("\nThreshold-Cost Analysis (Champion on Test Set):")
+best_t = None
+best_cost = None
+for t in [0.2, 0.3, 0.4, 0.5]:
+    t_pred = (champ_prob >= t).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_test, t_pred).ravel()
+    cost = 15 * fp + 120 * fn
+    print(
+        f"t={t} -> TN={tn}, FP={fp}, FN={fn}, TP={tp}, "
+        f"Prec={precision_score(y_test, t_pred):.4f}, "
+        f"Rec={recall_score(y_test, t_pred):.4f}, "
+        f"F1={f1_score(y_test, t_pred):.4f}, Cost={cost}"
+    )
+    if best_cost is None or cost < best_cost:
+        best_cost = cost
+        best_t = t
+print(f"Cheapest threshold (RISK_THRESHOLD): {best_t} (Cost={best_cost})")
+
+l2_model = LogisticRegression(alpha=10.0, l1_ratio=0, solver="saga", random_state=42, max_iter=5000)
+l2_model.fit(X_train_scaled, y_train)
+l1_model = LogisticRegression(alpha=10.0, l1_ratio=1, solver="saga", random_state=42, max_iter=5000)
+l1_model.fit(X_train_scaled, y_train)
+l1_removed = [col for col, c in zip(X.columns, l1_model.coef_[0]) if c == 0]
+print(f"\nL2 zero coefficients: {int((l2_model.coef_[0] == 0).sum())}")
+print(f"L1 zero coefficients: {int((l1_model.coef_[0] == 0).sum())}")
+print("L1 removed features:", l1_removed)
+
+rf_model = baseline_models["Random Forest"]
+print(f"\nRandom Forest OOB score: {rf_model.oob_score_:.4f}")
+rf_imp = pd.Series(rf_model.feature_importances_, index=X.columns).sort_values(ascending=False)
+top10_cols = rf_imp.head(10).index.tolist()
+perm = permutation_importance(rf_model, X_test, y_test, scoring="roc_auc", n_repeats=10, random_state=42)
+perm_mean = pd.Series(perm.importances_mean, index=X.columns)
+perm_std = pd.Series(perm.importances_std, index=X.columns)
+print("Top 10 RF features (Impurity vs Test Permutation ROC AUC):")
+for col in top10_cols:
+    print(f"  {col}: impurity={rf_imp[col]:.4f}, perm={perm_mean[col]:.4f} +/- {perm_std[col]:.4f}")
+
+print(f"\nFairness Check on city_tier (at threshold {best_t}):")
+risk_pred = (champ_prob >= best_t).astype(int)
+for grp, mask in [("Metro", X_test["city_tier_Metro"] == 1), ("Tier-2", X_test["city_tier_Tier-2"] == 1)]:
+    yg = y_test[mask]
+    pg = risk_pred[mask]
+    print(
+        f"  {grp}: n={len(yg)}, pos={int(yg.sum())}, "
+        f"pred_risk_rate={pg.mean():.4f}, "
+        f"recall={recall_score(yg, pg):.4f}, "
+        f"precision={precision_score(yg, pg):.4f}"
+    )
