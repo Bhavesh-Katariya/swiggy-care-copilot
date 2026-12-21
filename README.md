@@ -3,12 +3,13 @@
 ## Overview
 Swiggy Care Copilot is a Python project built in six parts (Parts A to F) to predict order refund risk, classify customer care tickets, answer policy questions, and serve a local care assistant API using synthetic data.
 
-So far, **Parts A, B, and C** are complete:
+So far, **Parts A, B, C, and D** are complete:
 - **Part A:** Audited and explored raw orders (`docs/data_audit.md`, `docs/eda_findings.md`), cleaned orders (`src/data.py` → `data/processed/orders_clean.csv`), and engineered features (`src/features.py` → `data/processed/orders_features.csv`).
 - **Part B:** Segmented customers with K-Means (`src/segments.py` → `data/processed/orders_model.csv`, `data/processed/customer_segments.csv`, `models/segmenter.pkl`), trained/tuned refund-risk models (`src/train.py` → `models/model_v1.pkl`, `models/model_v2.pkl`), documented metrics (`docs/modelling_report.md`, `models/model_registry.md`), and implemented prediction helpers (`src/predict.py`).
 - **Part C:** Built text cleaning and manual TF-IDF (`src/text.py`), trained TF-IDF + Logistic Regression (`models/ticket_tfidf_v1.pkl`) and MiniLM + PyTorch MLP (`models/ticket_mlp_v1.pt`) in `src/train_text.py`, documented results (`docs/text_report.md`), and added `classify_ticket` (`src/text.py`).
+- **Part D:** Built policy section/fixed chunkers, cosine similarity, and retrieval (`src/rag.py`), persisted `data/processed/policy_store.json` and evaluated retrieval (`src/eval_rag.py`), implemented the prompt template (`prompts/system_prompt.md`), `build_prompt`, deterministic `mock_llm`, and `answer` (`src/llm.py`), and documented the 15-query hallucination check (`docs/rag_report.md`).
 
-*(Parts D to F will be added here as each part is completed.)*
+*(Parts E and F will be added here as each part is completed.)*
 
 ## Setup
 Install the pinned third-party libraries from the repository root:
@@ -50,6 +51,11 @@ python3 src/train.py
 python3 src/train_text.py
 ```
 
+7. Build `data/processed/policy_store.json`, verify `cosine_sim`, and evaluate retrieval:
+```zsh
+python3 src/eval_rag.py
+```
+
 ## Repository layout
 ```text
 swiggy-care-copilot/
@@ -58,13 +64,13 @@ swiggy-care-copilot/
 ├── app.py
 ├── data/
 │   ├── raw/                  # orders.csv, tickets.csv, policies.md
-│   └── processed/            # orders_clean.csv, orders_features.csv, orders_model.csv, customer_segments.csv
+│   └── processed/            # orders_clean.csv, orders_features.csv, orders_model.csv, customer_segments.csv, policy_store.json
 ├── notebooks/                # optional exploration
-├── src/                      # generate_data.py, data.py, features.py, segments.py, train.py, predict.py, text.py, train_text.py, and Parts D-E modules
+├── src/                      # generate_data.py, data.py, features.py, segments.py, train.py, predict.py, text.py, train_text.py, rag.py, eval_rag.py, llm.py, and Part E modules
 ├── models/                   # segmenter.pkl, model_v1.pkl, model_v2.pkl, ticket_tfidf_v1.pkl, ticket_mlp_v1.pt, model_registry.md
 ├── prompts/
 │   └── system_prompt.md
-└── docs/                     # data_audit.md, eda_findings.md, modelling_report.md, text_report.md, and Parts D-F reports
+└── docs/                     # data_audit.md, eda_findings.md, modelling_report.md, text_report.md, rag_report.md, and Parts E-F reports
 ```
 
 ## Versions used
