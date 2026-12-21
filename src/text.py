@@ -1,3 +1,4 @@
+import math
 import re
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
@@ -26,3 +27,17 @@ def preprocess(s):
             w = w[:-1]
         stemmed.append(w)
     return stemmed
+
+
+def tfidf_manual(corpus, doc_index, term):
+    doc = corpus[doc_index]
+    terms = doc.split() if isinstance(doc, str) else list(doc)
+    if not terms:
+        return 0.0
+    count = terms.count(term)
+    if count == 0:
+        return 0.0
+    tf = count / len(terms)
+    doc_freq = sum(1 for d in corpus if term in (d.split() if isinstance(d, str) else d))
+    idf = math.log(len(corpus) / doc_freq)
+    return tf * idf
