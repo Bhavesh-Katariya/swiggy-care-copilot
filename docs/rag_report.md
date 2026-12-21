@@ -20,3 +20,45 @@
 - Embedded both chunk sets with `all-MiniLM-L6-v2` and asserted `384` columns: section matrix `(12, 384)`, fixed matrix `(15, 384)`.
 - Verified custom `cosine_sim(a, b)` against `sklearn.metrics.pairwise.cosine_similarity` across **`25`** random vector pairs: largest absolute difference = **`0.000000054038`** (`< 1e-6`).
 - Saved section-chunk store (`id`, `text`, `vector`) to `data/processed/policy_store.json`.
+
+## 3. Retrieval Evaluation (12 In-Scope Questions)
+
+### Hit@1 and Hit@3 Summary
+
+| Method | Hit@1 | Hit@3 |
+| --- | ---: | ---: |
+| Section Chunker (Semantic, `all-MiniLM-L6-v2`) | 10 / 12 (83.3%) | 11 / 12 (91.7%) |
+| Fixed 200-Char Chunker (Semantic, `all-MiniLM-L6-v2`) | 10 / 12 (83.3%) | 11 / 12 (91.7%) |
+| Keyword Baseline (Lowercase + Stop-Word Removal) | 5 / 12 (41.7%) | 6 / 12 (50.0%) |
+
+### Top-1 Result per Question
+
+| # | Question | Correct Policy | Section Semantic Top-1 | Fixed-Size Semantic Top-1 (Overlaps) | Keyword Baseline Top-1 (Overlap Count) |
+| ---: | --- | :---: | :---: | :---: | :---: |
+| 1 | My food reached after an hour, do I get anything for the wait? | `P01` | `P04` (0.446) | `C05` [`P03`, `P04`] (0.410) | `P04` (2) |
+| 2 | How long until the money is back in my bank account after cancelling? | `P02` | `P02` (0.534) | `C03` [`P02`] (0.482) | `P05` (1) |
+| 3 | They forgot to include my raita | `P03` | `P03` (0.308) | `C04` [`P02`, `P03`] (0.274) | `P01` (0) |
+| 4 | The biryani was stone cold and soggy when it arrived | `P04` | `P04` (0.276) | `C05` [`P03`, `P04`] (0.249) | `P04` (1) |
+| 5 | Amount debited from my UPI but the order did not go through | `P05` | `P05` (0.519) | `C06` [`P04`, `P05`] (0.471) | `P02` (2) |
+| 6 | Can I pay by cash for a 3000 rupee order? | `P06` | `P06` (0.551) | `C08` [`P06`, `P07`] (0.499) | `P01` (1) |
+| 7 | I changed my mind right after placing the order, any charge? | `P07` | `P07` (0.409) | `C09` [`P07`] (0.478) | `P07` (3) |
+| 8 | Can I use two coupons together? | `P08` | `P08` (0.425) | `C10` [`P07`, `P08`] (0.380) | `P01` (0) |
+| 9 | I got a new SIM and need to update my registered number | `P09` | `P09` (0.491) | `C11` [`P08`, `P09`] (0.365) | `P09` (2) |
+| 10 | The app freezes whenever I open the cart | `P10` | `P10` (0.531) | `C13` [`P10`, `P11`] (0.411) | `P10` (1) |
+| 11 | Do Gold members pay delivery fee on small orders? | `P11` | `P11` (0.662) | `C08` [`P06`, `P07`] (0.484) | `P11` (4) |
+| 12 | Nobody solved my issue for three days, who do I talk to? | `P12` | `P03` (0.332) | `C15` [`P12`] (0.304) | `P02` (1) |
+
+### Failure Analysis
+
+**Where the keyword baseline failed and semantic retrieval succeeded (vocabulary gaps):**
+- **Q2:** `"money... bank account"` vs `"original payment method... UPI... card refunds"` (`cancelling` had no exact match in `P02`).
+- **Q3:** `"forgot... raita"` vs `"missing or incorrect item"` (zero shared words).
+- **Q5:** `"debited... go through"` vs `"deducted... not confirmed"` (`UPI` also collided with `P02`).
+- **Q6:** `"3000 rupee... pay"` vs `"2000 INR... paid"` (`orders` plural did not match `order`, leaving a 1-word tie lost to `P01`).
+- **Q8:** `"coupons together"` vs `"promo code... not combinable"` (zero shared words).
+- **Q12** *(fixed semantic hit@1; keyword failed)*: `"three days... talk to"` vs `"48 hours... senior care executive"`.
+
+**Where semantic retrieval failed (likely reasons):**
+- **Q1 (`P04` ranked #1 instead of `P01` in both semantic chunkers; `P01` still ranked in top-3):** `"food"` and `"hour"` appear prominently in `P04` (*"cold, stale... food must be raised within 1 hour"*), whereas `P01` states time as `"30 minutes"` and `"60 minutes"` rather than `"an hour"`.
+- **Q12 (`P03` ranked #1 instead of `P12` in section semantic):** `"three days"` vs `"48 hours"` and `"who do I talk to"` vs `"escalated to a senior care executive"` have weak lexical/semantic overlap, while `P03` matches the general `"Care will..."` phrasing.
+- **Q11 (`C08` [`P06`/`P07`] ranked #1 instead of `P11` in fixed semantic):** Fixed 200-char slicing cuts `P11` mid-sentence across `C13` and `C14`, diluting `"Gold members get free delivery on orders above 199 INR"`, while `C08` captures `"Orders above 2000 INR must be paid online"`.
