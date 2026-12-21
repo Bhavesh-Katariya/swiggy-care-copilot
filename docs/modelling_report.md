@@ -50,3 +50,16 @@ Split `orders_model.csv` (`4,000` rows, `36` model features after one-hot encodi
 | Recall | 0.2118 |
 | F1 | 0.3429 |
 | ROC AUC | 0.7901 |
+
+## Untuned Models & 5-Fold Stratified Cross-Validation
+
+| Model | Test Precision | Test Recall | Test F1 | Test ROC AUC | 5-Fold CV ROC AUC (Mean ± Std) | Train ROC AUC | Train − CV Gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Logistic Regression | 0.9000 | 0.2118 | 0.3429 | 0.7901 | 0.7636 ± 0.0245 | 0.7867 | 0.0230 |
+| Random Forest (`oob_score=True`) | 0.8889 | 0.1882 | 0.3107 | 0.7494 | 0.7247 ± 0.0259 | 1.0000 | 0.2753 |
+| XGBoost | 0.6296 | 0.2000 | 0.3036 | 0.6929 | 0.7169 ± 0.0311 | 1.0000 | 0.2831 |
+
+**Overfitting check:**
+- **Logistic Regression:** Small gap of `0.0230` (`0.7867` train vs `0.7636` CV ROC AUC) — **does not overfit** noticeably.
+- **Random Forest:** Large gap of `0.2753` (`1.0000` train vs `0.7247` CV ROC AUC) — **overfits strongly** because default trees grow to full depth.
+- **XGBoost:** Large gap of `0.2831` (`1.0000` train vs `0.7169` CV ROC AUC) — **overfits strongly** with default depth and learning rate.

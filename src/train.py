@@ -1,4 +1,5 @@
 import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -8,8 +9,10 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+from xgboost import XGBClassifier
 
 df = pd.read_csv("data/processed/orders_model.csv")
 df = pd.get_dummies(df, columns=["segment"], dtype=int)
@@ -51,3 +54,31 @@ print(f"Precision: {precision_score(y_test, lr_pred):.4f}")
 print(f"Recall: {recall_score(y_test, lr_pred):.4f}")
 print(f"F1: {f1_score(y_test, lr_pred):.4f}")
 print(f"ROC AUC: {roc_auc_score(y_test, lr_prob):.4f}")
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+baseline_models = {
+    "Logistic Regression": make_pipeline(
+        StandardScaler(), LogisticRegression(random_state=42, max_iter=1000)
+    ),
+    "Random Forest": RandomForestClassifier(random_state=42, oob_score=True),
+    "XGBoost": XGBClassifier(random_state=42, eval_metric="logloss"),
+}
+
+print("\nUntuned Models Comparison (5-Fold CV + Test Set):")
+for name, model in baseline_models.items():
+    cv_scores = cross_val_score(model, X_train, y_train, cv=cv, scoring="roc_auc")
+    model.fit(X_train, y_train)
+    train_prob = model.predict_proba(X_train)[:, 1]
+    test_prob = model.predict_proba(X_test)[:, 1]
+    test_pred = model.predict(X_test)
+    train_auc = roc_auc_score(y_train, train_prob)
+    test_auc = roc_auc_score(y_test, test_prob)
+    gap = train_auc - cv_scores.mean()
+    print(
+        f"{name} -> Test Prec: {precision_score(y_test, test_pred):.4f}, "
+        f"Rec: {recall_score(y_test, test_pred):.4f}, "
+        f"F1: {f1_score(y_test, test_pred):.4f}, "
+        f"Test AUC: {test_auc:.4f}, "
+        f"CV AUC: {cv_scores.mean():.4f} +/- {cv_scores.std():.4f}, "
+        f"Train AUC: {train_auc:.4f}, Gap: {gap:.4f}"
+    )
