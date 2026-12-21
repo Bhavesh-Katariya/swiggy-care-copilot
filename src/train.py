@@ -1,3 +1,4 @@
+import joblib
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
@@ -188,3 +189,7 @@ for grp, mask in [("Metro", X_test["city_tier_Metro"] == 1), ("Tier-2", X_test["
         f"recall={recall_score(yg, pg):.4f}, "
         f"precision={precision_score(yg, pg):.4f}"
     )
+
+joblib.dump(baseline_models["Logistic Regression"], "models/model_v1.pkl")
+joblib.dump(champion, "models/model_v2.pkl")
+print("\nSaved models/model_v1.pkl and models/model_v2.pkl")
