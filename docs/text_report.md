@@ -64,3 +64,32 @@ Five highest-scoring terms in ticket `T0545` under `tfidf_manual`:
 | `refund_status` | 150 |
 | `wrong_or_missing_item` | 150 |
 | **Total** | **900** |
+
+## 4. Classifier 1: TF-IDF + Logistic Regression
+
+Split `tickets.csv` (`900` rows) into `80%` train (`720` tickets, `120` per class) and `20%` test (`180` tickets, `30` per class) with `random_state=42` stratified on `category`. Fitted `TfidfVectorizer` on the training tickets only and trained `LogisticRegression(random_state=42, max_iter=1000)`. Saved pipeline to `models/ticket_tfidf_v1.pkl`.
+
+- **Test Macro-F1:** **`0.9500`** (Accuracy: `0.9500`)
+
+### Per-Class Test Metrics (Classifier 1)
+
+| Category | Precision | Recall | F1 | Support |
+| --- | ---: | ---: | ---: | ---: |
+| `app_or_account` | 0.9032 | 0.9333 | 0.9180 | 30 |
+| `food_quality` | 1.0000 | 0.9333 | 0.9655 | 30 |
+| `late_delivery` | 0.9355 | 0.9667 | 0.9508 | 30 |
+| `payment_failure` | 0.9375 | 1.0000 | 0.9677 | 30 |
+| `refund_status` | 1.0000 | 0.9000 | 0.9474 | 30 |
+| `wrong_or_missing_item` | 0.9355 | 0.9667 | 0.9508 | 30 |
+| **Macro Avg** | **0.9519** | **0.9500** | **0.9500** | **180** |
+
+### 6 × 6 Confusion Matrix (Rows = True, Columns = Predicted)
+
+| True \ Predicted | `app_or_account` | `food_quality` | `late_delivery` | `payment_failure` | `refund_status` | `wrong_or_missing_item` | Row Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `app_or_account` | 28 | 0 | 1 | 1 | 0 | 0 | 30 |
+| `food_quality` | 1 | 28 | 0 | 0 | 0 | 1 | 30 |
+| `late_delivery` | 1 | 0 | 29 | 0 | 0 | 0 | 30 |
+| `payment_failure` | 0 | 0 | 0 | 30 | 0 | 0 | 30 |
+| `refund_status` | 1 | 0 | 0 | 1 | 27 | 1 | 30 |
+| `wrong_or_missing_item` | 0 | 0 | 1 | 0 | 0 | 29 | 30 |
