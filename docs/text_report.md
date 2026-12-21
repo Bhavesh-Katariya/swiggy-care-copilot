@@ -145,3 +145,31 @@ Training loss decreases steadily from `1.7293` at epoch 10 to `0.4280` at epoch 
 | `payment_failure` | 0 | 0 | 0 | 30 | 0 | 0 | 30 |
 | `refund_status` | 1 | 0 | 0 | 0 | 28 | 1 | 30 |
 | `wrong_or_missing_item` | 0 | 0 | 1 | 0 | 1 | 28 | 30 |
+
+## 6. Model Comparison, Error Analysis & Final Choice
+
+### Classifier 1 vs. Classifier 2 (Test Set F1 Comparison)
+
+| Category | Classifier 1 (TF-IDF + LR) F1 | Classifier 2 (MiniLM + MLP) F1 |
+| --- | ---: | ---: |
+| `app_or_account` | 0.9180 | 0.9206 |
+| `food_quality` | 0.9655 | 0.9286 |
+| `late_delivery` | 0.9508 | 0.9492 |
+| `payment_failure` | 0.9677 | 0.9836 |
+| `refund_status` | 0.9474 | 0.9180 |
+| `wrong_or_missing_item` | 0.9508 | 0.9333 |
+| **Macro-F1** | **0.9500** | **0.9389** |
+
+### Error Analysis (6 Distinct Misclassified Test Tickets)
+
+| Classifier | Test Ticket Text | True Category | Predicted Category | Likely Cause |
+| --- | --- | --- | --- | --- |
+| Classifier 1 (TF-IDF + LR) | `Cancelled my order last week and the money has not returned, also they packed the wrong item and forgot the extra side, this is urgent!!!` | `refund_status` | `wrong_or_missing_item` | A second distracting complaint (`also they packed the wrong item and forgot the extra side`) adds multiple high-weight item words that outweigh the refund clause. |
+| Classifier 1 (TF-IDF + LR) | `refund shows processed but I have not received it in my bank, also transaction declined error but balance reduced, thanks` | `refund_status` | `payment_failure` | A second distracting complaint (`also transaction declined error but balance reduced`) and vocabulary overlap around bank/balance/transaction push the score toward `payment_failure`. |
+| Classifier 1 (TF-IDF + LR) | `MY COLD COFFEE WAS NOT IN THE PACKAGE AT ALL, ALSO THE DELIVERY PARTNER IS TAKING FOREVER AND THE TRACKER IS STUCK order #ORD000288 @support #worstservice` | `wrong_or_missing_item` | `late_delivery` | The second distracting complaint (`ALSO THE DELIVERY PARTNER IS TAKING FOREVER AND THE TRACKER IS STUCK`) introduces strong delivery keywords (`delivery`, `partner`, `tracker`, `stuck`) that dominate. |
+| Classifier 1 (TF-IDF + LR) | `FOUND A HAIR IN MY BUTTER NAAN, THIS IS UNHYGIENIC, ALSO THE APP CRASHES EVERY TIME I OPEN THE CART` | `food_quality` | `app_or_account` | The second distracting complaint (`ALSO THE APP CRASHES EVERY TIME I OPEN THE CART`) adds dense app-issue tokens (`app`, `crash`, `open`, `cart`) with stronger weight than the food-quality clause. |
+| Classifier 1 (TF-IDF + LR) | `the delivery partner is taking forever and the tracker is stuck, also the promo code field does not load and the screen goes blank` | `late_delivery` | `app_or_account` | The second distracting complaint (`also the promo code field does not load and the screen goes blank`) contributes several specific app-UI words (`promo`, `code`, `field`, `load`, `screen`, `blank`) alongside ambiguous `stuck` phrasing. |
+| Classifier 1 (TF-IDF + LR) | `the masala dosa was spilled everywhere and the packing was leaking, also the item I paid for is missing in the delivery order #ORD001101` | `food_quality` | `wrong_or_missing_item` | The second distracting complaint (`also the item I paid for is missing in the delivery`) injects explicit missing-item cues (`item`, `missing`) and shares packaging/delivery context with `wrong_or_missing_item`. |
+
+### Chosen Routing Classifier for Parts E and F
+We choose **Classifier 1 (`TF-IDF + LogisticRegression`, `models/ticket_tfidf_v1.pkl`)** for `classify_ticket(text)` in Parts E and F because it achieves a higher test macro-F1 (`0.9500` vs `0.9389`), makes fewer test mistakes (`9` vs `11`), and runs instantly on CPU without needing to load `all-MiniLM-L6-v2` and PyTorch at prediction time.

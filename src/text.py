@@ -1,5 +1,6 @@
 import math
 import re
+import joblib
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
 
@@ -41,3 +42,11 @@ def tfidf_manual(corpus, doc_index, term):
     doc_freq = sum(1 for d in corpus if term in (d.split() if isinstance(d, str) else d))
     idf = math.log(len(corpus) / doc_freq)
     return tf * idf
+
+
+def classify_ticket(text):
+    model = joblib.load("models/ticket_tfidf_v1.pkl")
+    cleaned = " ".join(preprocess(text))
+    probs = model.predict_proba([cleaned])[0]
+    best_idx = int(probs.argmax())
+    return str(model.classes_[best_idx]), float(probs[best_idx])
