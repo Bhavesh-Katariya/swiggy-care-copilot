@@ -118,3 +118,20 @@ uvicorn app:app --host 127.0.0.1 --port 8000
 ```json
 {"detail": "message and session_id must not be empty."}
 ```
+
+---
+
+## 3. Batch vs Real-Time Prediction Benchmark (`src/predict.py`)
+
+Measured on `data/processed/orders_clean.csv` (4,000 orders) using `model_v2` (`RISK_THRESHOLD = 0.2`):
+
+| Mode | Scope Measured | Total Time (ms) | Per-Order Time (ms) | Max Diff vs `predict_one` (20 orders) |
+|---|---|---|---|---|
+| Real-time (`predict_one`) | 100 sequential single-order calls | 904.63 | 9.05 | 0.0 (reference) |
+| Batch (`predict_batch`) | 1 batch call over all 4,000 orders | 20.28 | 0.0051 | 0.0 (in-memory and CSV) |
+
+### When to Use Batch vs Real-Time Prediction
+Use **real-time (`predict_one` via `/predict-risk` or `/ask`)** during live customer care chat or instant ticket routing, because the agent needs one order's probability immediately (`9.05 ms`) as soon as a customer writes in.
+Use **batch (`predict_batch`)** for scheduled jobs such as a nightly proactive outreach list scoring all 4,000 orders in `20.28 ms` (`0.0051 ms` per order) to flag risky deliveries before customers complain.
+Batch scoring avoids reloading `model_v2.pkl` and rebuilding single-row DataFrames repeatedly, making it over 1,700x faster per order on full files.
+In-memory and re-read CSV probabilities from `predict_batch` matched `predict_one` exactly (`0.0` difference, within `1e-9` and `1e-6`).
