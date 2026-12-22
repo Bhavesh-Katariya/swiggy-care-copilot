@@ -34,9 +34,26 @@ def predict_one(order_dict):
 
 
 def predict_batch(input_csv, output_csv):
+    """Score all orders in a CSV file in one batch and write results to output_csv."""
     model = load_model("v2")
     raw = pd.read_csv(input_csv)
-    probs = [predict_one(row) for row in raw.to_dict(orient="records")]
+    feat = build_features(raw)
+    segments = pd.read_csv("data/processed/customer_segments.csv")
+    seg_map = dict(zip(segments["customer_id"], segments["segment"]))
+    feat["segment"] = raw["customer_id"].map(seg_map)
+    if feat["segment"].isna().any():
+        seg = joblib.load("models/segmenter.pkl")
+        cols = ["orders_last_90d", "avg_order_value_inr", "customer_tenure_days"]
+        missing_mask = feat["segment"].isna()
+        X_seg = seg["scaler"].transform(raw.loc[missing_mask, cols])
+        clusters = seg["kmeans"].predict(X_seg)
+        names = []
+        for c in clusters:
+            names.append(seg["segment_names"][int(c)])
+        feat.loc[missing_mask, "segment"] = names
+    feat = pd.get_dummies(feat, columns=["segment"], dtype=int)
+    X_batch = feat.reindex(columns=model.feature_names_in_, fill_value=0).astype(float)
+    probs = model.predict_proba(X_batch)[:, 1].astype(float)
     out = raw.copy()
     out["refund_probability"] = probs
     out["high_risk_flag"] = out["refund_probability"] >= RISK_THRESHOLD
